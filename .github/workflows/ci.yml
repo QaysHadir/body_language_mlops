@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "develop"]
+  pull_request:
+    branches: ["main", "develop"]
+
+jobs:
+  lint-and-smoke-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+
+      # مكتبات نظام مطلوبة لـ opencv و mediapipe (نفس مكتبات Dockerfile)
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libglib2.0-0 libsm6 libxext6 libxrender1
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install flake8
+
+      - name: Lint (flake8)
+        run: |
+          # نفشل فقط على أخطاء حقيقية (E9/F) ونتجاهل تحذيرات الأسلوب البسيطة
+          flake8 src/ app/ --count --select=E9,F63,F7,F82 --show-source --statistics
+
+      - name: Generate synthetic dataset for smoke test
+        run: |
+          python -c "
+          import numpy as np, pandas as pd
+          np.random.seed(0)
+          n_landmarks = 20
+          cols = ['class']
+          for v in range(1, n_landmarks + 1):
+              cols += [f'x{v}', f'y{v}', f'z{v}', f'v{v}']
+          classes = ['Happy', 'Sad', 'Anger']
+          rows = []
+          for c in classes:
+              for _ in range(40):
+                  rows.append([c] + list(np.random.rand(n_landmarks * 4)))
+          pd.DataFrame(rows, columns=cols).to_csv('data/coords.csv', index=False)
+          "
+
+      - name: Run data preparation stage
+        run: python src/data_prep.py
+
+      - name: Run training stage (reduced Optuna trials for speed)
+        run: |
+          sed -i 's/n_trials: [0-9]*/n_trials: 2/' params.yaml
+          python src/train.py
+
+      - name: Verify pipeline artifacts were produced
+        run: |
+          test -f best_models/body_language_best.pkl
+          test -f metrics.json
+          cat metrics.json
+
+      - name: Upload smoke-test artifacts (for debugging)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-outputs
+          path: |
+            metrics.json
+            best_models/body_language_best.pkl
+          retention-days: 5
