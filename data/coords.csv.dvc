@@ -1,0 +1,5 @@
+outs:
+- md5: 890b3828728974bc6bd76f76e8ebb236
+  size: 53812669
+  hash: md5
+  path: coords.csv

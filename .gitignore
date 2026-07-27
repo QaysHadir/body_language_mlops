@@ -1,0 +1,20 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# MLflow
+mlflow.db
+mlruns/
+
+# DVC-tracked data (kept out of git, versioned by DVC instead)
+/data/coords.csv
+/data/train.csv
+/data/test.csv
+/best_models/*.pkl
+
+# Streamlit
+.streamlit/
+
+# OS
+.DS_Store
